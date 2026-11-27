@@ -194,7 +194,9 @@ function renderSelectedDestination() {
 
 function renderDestinationResults() {
   const query = normalizeDestinationSearch($("destination-search").value.trim()).split(/[\s,，·/]+/u).filter(Boolean);
+  const country = $("destination-country").value;
   const matches = Object.entries(DESTINATIONS).filter(([, destination]) => {
+    if (country && destination.country !== country) return false;
     if (destinationRegion !== "all" && destination.group !== destinationRegion) return false;
     const terms = [destination.city, destination.name, destination.country, destination.aliases,
       DESTINATION_GROUPS[destination.group]].filter(Boolean);
@@ -222,7 +224,9 @@ function renderDestinationResults() {
     return group;
   });
   $("destination-count").textContent = matches.length + " 个目的地";
-  const emptyMessage = destinationRegion === "all" ? "没有匹配的城市。试试中文、英文或国家名。" : "这个地区没有匹配的城市。可以切换到全部地区。";
+  const emptyMessage = country || destinationRegion !== "all"
+    ? "当前筛选没有匹配的地点，可以换一个关键词或筛选条件。"
+    : "没有匹配的地点。试试中文、英文或国家名。";
   $("destination-results").replaceChildren(...(sections.length ? sections : [node("p", "empty", emptyMessage)]));
   $("destination-results").scrollTop = 0;
 }
@@ -238,9 +242,18 @@ function selectDestination(id) {
 function initializeDestinations() {
   const search = $("destination-search");
   const filters = $("destination-filters");
+  const countrySelect = $("destination-country");
   const results = $("destination-results");
   const regions = {all: "全部地区", ...DESTINATION_GROUPS};
-  $("destination-catalog-size").textContent = "浏览 " + Object.keys(DESTINATIONS).length + " 个目的地";
+  const destinations = Object.values(DESTINATIONS);
+  const countryOrder = new Intl.Collator("zh-CN");
+  const countries = [...new Set(destinations.map((destination) => destination.country))].sort(countryOrder.compare);
+  $("destination-catalog-size").textContent = countries.length + " 个国家和地区 · " + destinations.length + " 个目的地";
+  countries.forEach((country) => {
+    const option = node("option", "", country);
+    option.value = country;
+    countrySelect.append(option);
+  });
   Object.entries(regions).forEach(([id, label]) => {
     const button = node("button", "", label);
     button.type = "button";
@@ -254,13 +267,20 @@ function initializeDestinations() {
   }
   $("choose-destination").addEventListener("click", () => {
     search.value = "";
+    countrySelect.value = "";
     filterRegion("all");
     $("destination-dialog").showModal();
   });
   $("close-destination").addEventListener("click", () => $("destination-dialog").close());
   filters.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-region]");
-    if (button) filterRegion(button.dataset.region);
+    if (!button) return;
+    countrySelect.value = "";
+    filterRegion(button.dataset.region);
+  });
+  countrySelect.addEventListener("change", () => {
+    if (countrySelect.value) search.value = "";
+    filterRegion("all");
   });
   search.addEventListener("input", renderDestinationResults);
   search.addEventListener("keydown", (event) => {

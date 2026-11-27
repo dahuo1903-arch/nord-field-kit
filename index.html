@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="搜索极北、欧洲和全球热门旅游城市，规划分层穿搭、装备缺口、行李重量和补购预算。">
   <title>NORD｜北境户外装备规划器</title>
-  <link rel="stylesheet" href="styles.css?v=2">
-  <script src="destinations.js" defer></script>
-  <script src="planner.js?v=2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <script src="destinations.js?v=3" defer></script>
+  <script src="planner.js?v=3" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至规划器</a>
@@ -119,9 +119,12 @@
 
   <dialog id="destination-dialog" class="destination-dialog" aria-labelledby="destination-title">
     <div class="dialog-heading"><h2 id="destination-title">选择目的地</h2><button type="button" class="icon-button" id="close-destination" aria-label="关闭目的地选择">×</button></div>
-    <label class="search destination-search"><span class="magnifier" aria-hidden="true"></span><input type="search" id="destination-search" placeholder="搜索城市或国家，例如 巴塞罗那" aria-label="搜索目的地" autocomplete="off" autofocus></label>
+    <label class="search destination-search"><span class="magnifier" aria-hidden="true"></span><input type="search" id="destination-search" placeholder="城市或国家，如巴塞罗那" aria-label="搜索目的地" autocomplete="off" autofocus></label>
     <div id="destination-filters" class="destination-filters" role="group" aria-label="按地区筛选"></div>
-    <p id="destination-count" class="destination-count" role="status"></p>
+    <div class="destination-browse">
+      <select id="destination-country" aria-label="按国家和地区筛选"><option value="">全部国家和地区</option></select>
+      <p id="destination-count" class="destination-count" role="status"></p>
+    </div>
     <div id="destination-results" class="destination-results"></div>
   </dialog>
 
