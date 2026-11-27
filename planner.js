@@ -1,24 +1,6 @@
 "use strict";
 
 const STORAGE_KEY = "nord-field-kit.v1";
-const DESTINATIONS = {
-  iceland: {
-    label: "冰岛",
-    links: [
-      ["气象局天气与预警", "https://en.vedur.is/weather/forecasts/areas/"],
-      ["公路局实时路况", "https://umferdin.is/en"],
-      ["ICE-SAR 旅行警报", "https://safetravel.is/travel-conditions/"],
-    ],
-  },
-  norway: {
-    label: "挪威 · 特罗姆瑟",
-    links: [
-      ["挪威气象局天气与预警", "https://www.met.no/en/weather-and-climate"],
-      ["挪威公路局实时路况", "https://www.vegvesen.no/trafikk"],
-      ["特罗姆瑟冬季徒步安全", "https://www.visittromso.no/winter-hiking-in-tromso"],
-    ],
-  },
-};
 const ACTIVITIES = {mixed: "轻徒步 / 城市观光", sightseeing: "观光", aurora: "等待极光", hike: "持续非技术徒步"};
 const SURFACES = {wet: "雨雪 / 潮湿", ice: "结冰 / 压实积雪", dry: "干燥"};
 const STATUSES = {owned: "已有", confirm: "待确认", buy: "待购买"};
@@ -26,7 +8,8 @@ const CATEGORIES = {
   shell: "防水外壳", fleece: "抓绒中层", insulation: "保暖外套", vest: "保暖马甲",
   base: "贴身层", softshell: "下装", overtrousers: "下装防护", leggings: "下装保暖",
   boots: "冬季鞋履", traction: "防滑", socks: "袜子", hat: "头部保暖",
-  gloves: "手部保暖", neck: "颈面防护", light: "照明", other: "其他",
+  gloves: "手部保暖", neck: "颈面防护", light: "照明", walking: "轻便步行鞋",
+  sun: "防晒用品", water: "补水用品", other: "其他",
 };
 const GEAR = [
   ["beta", "Arc’teryx Beta SL（L）", "shell", "owned"],
@@ -52,9 +35,9 @@ const DEFAULT_PLAN = {destination: "iceland", activity: "mixed", temperature: -5
 const CHECKLIST = [
   ["weather", "按实际目的地和日期查询官方天气、道路情况及安全警报。"],
   ["fit", "实际试穿全部分层，检查胸肩活动空间。"],
-  ["down", "核实羽绒服实际充绒量及保暖性。"],
-  ["boots", "核实鞋底在冰雪上的抓地能力及防水保暖性。"],
-  ["extras", "根据行程确认防滑装备、照明和其他必要配件。"],
+  ["down", "如携带羽绒服，核实实际充绒量及保暖性。"],
+  ["boots", "核实鞋底在计划路面上的抓地能力。冰雪行程另核实鞋履防水性和保暖性。"],
+  ["extras", "确认行程所需的防滑、照明、防晒或补水装备。"],
 ];
 const SAFETY = "类别覆盖仅基于装备记录。请实际验证性能与合身度。登山、冰川和雪崩地形需要另行做安全评估。恶劣天气下按官方警报调整或取消行程。";
 const RISK = "低温或强风已达到规划提醒阈值（≤ −15 °C 或 ≥ 60 km/h）。按实际官方预警考虑调整行程，并单独评估出行条件。";
@@ -69,6 +52,7 @@ let editingId = null;
 let undoAction = null;
 let notificationTimeout;
 let savedLocally = true;
+let destinationRegion = "all";
 
 function nonnegative(value) {
   if (value === "" || value === null || value === undefined) return null;
@@ -93,7 +77,8 @@ function load() {
   if (!Object.hasOwn(DESTINATIONS, plan.destination)) plan.destination = defaults.plan.destination;
   if (!Object.hasOwn(ACTIVITIES, plan.activity)) plan.activity = defaults.plan.activity;
   if (!Object.hasOwn(SURFACES, plan.surface)) plan.surface = defaults.plan.surface;
-  plan.temperature = Number.isInteger(plan.temperature) ? Math.max(-25, Math.min(15, plan.temperature)) : defaults.plan.temperature;
+  const temperature = $("temperature");
+  plan.temperature = Number.isInteger(plan.temperature) ? Math.max(Number(temperature.min), Math.min(Number(temperature.max), plan.temperature)) : defaults.plan.temperature;
   plan.wind = Number.isInteger(plan.wind) ? Math.max(0, Math.min(90, plan.wind)) : defaults.plan.wind;
   plan.budget = nonnegative(plan.budget);
   const gear = Array.isArray(stored.gear) ? stored.gear.filter((item) =>
@@ -115,14 +100,16 @@ function save() {
 }
 
 function analyze(plan, gear) {
-  const cold = plan.temperature <= -5 || plan.activity === "aurora";
   const wet = plan.surface !== "dry";
   const ice = plan.surface === "ice";
-  const light = plan.destination === "norway" || plan.activity === "aurora";
+  const warm = plan.temperature > 15 && !ice;
+  const cold = !warm && (plan.temperature <= -5 || plan.activity === "aurora");
+  const light = DESTINATIONS[plan.destination].nordicLight || plan.activity === "aurora";
   const high = plan.temperature <= -15 || plan.wind >= 60;
-  const required = ["base", "fleece", "shell", "softshell", "boots", "socks", "hat", "gloves"];
+  const required = warm ? ["base", "walking", "sun", "water"] : ["base", "fleece", "shell", "softshell", "boots", "socks", "hat", "gloves"];
   if (cold) required.push("insulation", "leggings", "neck");
-  if (wet) required.push("overtrousers");
+  if (warm && (wet || plan.wind >= 60)) required.push("shell");
+  if (wet && (!warm || plan.activity === "hike")) required.push("overtrousers");
   if (ice) required.push("traction");
   if (light) required.push("light");
 
@@ -137,12 +124,24 @@ function analyze(plan, gear) {
   const weight = weighed.reduce((sum, item) => sum + item.weight, 0) / 1000;
   const shopping = [...byCategory.values()].flat().filter((item) => item.status === "buy");
   const cost = shopping.reduce((pence, item) => pence + Math.round((item.price ?? 0) * 100), 0) / 100;
-  return {cold, wet, ice, light, high, required, byCategory, covered, gaps, packed, weighed, weight, shopping, cost};
+  return {cold, warm, wet, ice, light, high, required, byCategory, covered, gaps, packed, weighed, weight, shopping, cost};
 }
 
 function layerAdvice(plan, info) {
   const hiking = plan.activity === "hike";
   const aurora = plan.activity === "aurora";
+  if (info.warm) {
+    const layers = [
+      ["L01", "BASE", "贴身层", "选轻薄、透气的衣物，长时间户外活动可优先考虑速干面料。"],
+      ["L02", "ACTIVE", "活动中层", hiking ? "行进时穿轻薄衣物，停留或遇到风雨时按体感加层。" : "随身带一件轻薄长袖，方便应对温差或遮阳。"],
+      ["L03", "INSULATION", "备用保暖层", "按行程最低气温决定是否带一件备用层，尤其是早晚出行或长时间停留。"],
+      ["L04", "SHELL", "外壳", info.wet || plan.wind >= 60 ? "按风雨准备轻薄防风防水外壳，持续徒步时按需加防水罩裤。" : "晴暖天气可精简外壳，出发前复查降雨和阵风预报。"],
+      ["L05", "LOWER & FEET", "下装与鞋履", "选透气易活动的下装和合脚的步行鞋。徒步鞋按路线地面选择。"],
+    ];
+    const notes = ["随身带水。长时间在户外时准备帽子、防晒霜等防晒用品。"];
+    if (info.light) notes.push("夜间活动前准备头灯及备用电量。");
+    return {layers, notes};
+  }
   const layers = [
     ["L01", "BASE", "贴身层", "速干或美利奴羊毛打底，避免棉质。"],
     ["L02", "ACTIVE", "活动中层", hiking
@@ -182,6 +181,105 @@ function node(tag, className, value) {
   if (className) element.className = className;
   if (value !== undefined) element.textContent = value;
   return element;
+}
+
+function normalizeDestinationSearch(value) {
+  return value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+    .replaceAll("ø", "o").replaceAll("ł", "l").replaceAll("æ", "ae").replaceAll("ß", "ss");
+}
+
+function renderSelectedDestination() {
+  $("destination-label").textContent = DESTINATIONS[state.plan.destination].label;
+}
+
+function renderDestinationResults() {
+  const query = normalizeDestinationSearch($("destination-search").value.trim()).split(/[\s,，·/]+/u).filter(Boolean);
+  const matches = Object.entries(DESTINATIONS).filter(([, destination]) => {
+    if (destinationRegion !== "all" && destination.group !== destinationRegion) return false;
+    const terms = [destination.city, destination.name, destination.country, destination.aliases,
+      DESTINATION_GROUPS[destination.group]].filter(Boolean);
+    const searchable = normalizeDestinationSearch(terms.join(" "));
+    return query.every((word) => searchable.includes(word));
+  });
+  const sections = Object.entries(DESTINATION_GROUPS).flatMap(([region, label]) => {
+    const cities = matches.filter(([, destination]) => destination.group === region);
+    if (!cities.length) return [];
+    const group = node("div", "destination-group");
+    const grid = node("div", "destination-grid");
+    grid.append(...cities.map(([id, destination]) => {
+      const choice = node("button", "destination-option");
+      choice.type = "button";
+      choice.dataset.destination = id;
+      const meta = node("small", "", destination.name + " · " + destination.country);
+      if (id === state.plan.destination) {
+        choice.setAttribute("aria-current", "true");
+        meta.append(" · ", node("b", "", "当前"));
+      }
+      choice.append(node("strong", "", destination.city), meta);
+      return choice;
+    }));
+    group.append(node("h3", "", label), grid);
+    return group;
+  });
+  $("destination-count").textContent = matches.length + " 个目的地";
+  const emptyMessage = destinationRegion === "all" ? "没有匹配的城市。试试中文、英文或国家名。" : "这个地区没有匹配的城市。可以切换到全部地区。";
+  $("destination-results").replaceChildren(...(sections.length ? sections : [node("p", "empty", emptyMessage)]));
+  $("destination-results").scrollTop = 0;
+}
+
+function selectDestination(id) {
+  state.plan.destination = id;
+  $("destination-dialog").close();
+  renderSelectedDestination();
+  save();
+  update();
+}
+
+function initializeDestinations() {
+  const search = $("destination-search");
+  const filters = $("destination-filters");
+  const results = $("destination-results");
+  const regions = {all: "全部地区", ...DESTINATION_GROUPS};
+  $("destination-catalog-size").textContent = "浏览 " + Object.keys(DESTINATIONS).length + " 个目的地";
+  Object.entries(regions).forEach(([id, label]) => {
+    const button = node("button", "", label);
+    button.type = "button";
+    button.dataset.region = id;
+    filters.append(button);
+  });
+  function filterRegion(id) {
+    destinationRegion = id;
+    [...filters.children].forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.region === id)));
+    renderDestinationResults();
+  }
+  $("choose-destination").addEventListener("click", () => {
+    search.value = "";
+    filterRegion("all");
+    $("destination-dialog").showModal();
+  });
+  $("close-destination").addEventListener("click", () => $("destination-dialog").close());
+  filters.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-region]");
+    if (button) filterRegion(button.dataset.region);
+  });
+  search.addEventListener("input", renderDestinationResults);
+  search.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    const choices = results.querySelectorAll("button[data-destination]");
+    if (event.key === "Enter" && choices.length === 1) {
+      event.preventDefault();
+      selectDestination(choices[0].dataset.destination);
+    }
+    if (event.key === "ArrowDown" && choices.length) {
+      event.preventDefault();
+      choices[0].focus();
+    }
+  });
+  results.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-destination]");
+    if (button) selectDestination(button.dataset.destination);
+  });
+  renderSelectedDestination();
 }
 
 function statWithUnit(id, value, unit) {
@@ -313,7 +411,7 @@ function renderGaps(info) {
   $("shopping-estimate").textContent = "待购已录入 " + money.format(info.cost) + (noPrice ? " · " + noPrice + " 件待购买装备未填写价格" : "");
   const optional = [];
   if (!info.ice) optional.push("结冰步道准备适用的防滑装备");
-  if (!info.light) optional.push("挪威情景或等待极光准备头灯及备用电量");
+  if (!info.light) optional.push("极北户外活动或等待极光时准备头灯及备用电量");
   $("optional-gear").hidden = optional.length === 0;
   $("optional-gear").textContent = optional.join("。") + (optional.length ? "。" : "");
 }
@@ -321,14 +419,17 @@ function renderGaps(info) {
 function renderDeparture() {
   const destination = DESTINATIONS[state.plan.destination];
   $("departure-count").textContent = CHECKLIST.filter(([id]) => state.checks[id]).length + " / " + CHECKLIST.length + " 已完成";
-  $("official-destination").textContent = destination.label;
-  $("official-links").replaceChildren(...destination.links.map(([title, url]) => {
+  const links = destination.links ?? [];
+  $("official-destination").textContent = (links.length ? "官方出行信息 · " : "出行信息 · ") + destination.label;
+  const items = links.map(([title, url]) => {
     const link = node("a", "", title);
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     return link;
-  }));
+  });
+  if (!links.length) items.push(node("p", "official-hint", "出发前查询当地气象、交通部门发布的信息和安全警报。"));
+  $("official-links").replaceChildren(...items);
 }
 
 function update() {
@@ -491,14 +592,7 @@ function preparePrint() {
 function initialize() {
   state = load();
   const plan = state.plan;
-  document.querySelectorAll('input[name="destination"]').forEach((radio) => {
-    radio.checked = radio.value === plan.destination;
-    radio.addEventListener("change", () => {
-      plan.destination = radio.value;
-      save();
-      update();
-    });
-  });
+  initializeDestinations();
   const fields = {activity: "change", temperature: "input", wind: "input", surface: "change", budget: "input"};
   Object.entries(fields).forEach(([id, event]) => {
     const field = $(id);

@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="为冰岛和挪威特罗姆瑟的冬季旅行规划分层穿搭、装备缺口、行李重量和补购预算。">
+  <meta name="description" content="搜索极北、欧洲和全球热门旅游城市，规划分层穿搭、装备缺口、行李重量和补购预算。">
   <title>NORD｜北境户外装备规划器</title>
-  <link rel="stylesheet" href="styles.css">
-  <script src="planner.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=2">
+  <script src="destinations.js" defer></script>
+  <script src="planner.js?v=2" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至规划器</a>
@@ -23,12 +24,12 @@
   <main id="main" class="wrap">
     <div id="top" class="hero">
       <div class="hero-inner">
-        <p class="hero-region"><span></span>ICELAND <b>·</b> NORWAY</p>
+        <p class="hero-region"><span></span>ARCTIC <b>·</b> EUROPE <b>·</b> WORLDWIDE</p>
         <div class="hero-brand" aria-hidden="true">NORD</div>
         <h1>北境户外装备规划器</h1>
-        <p class="hero-description">为冰岛与特罗姆瑟的冬季旅程，准备穿搭与行李。</p>
+        <p class="hero-description">从极北到全球，按目的地规划穿搭与行李。</p>
       </div>
-      <div class="hero-caption" aria-hidden="true">WINTER FIELD KIT</div>
+      <div class="hero-caption" aria-hidden="true">TRAVEL FIELD KIT</div>
     </div>
 
     <section class="metrics" aria-label="规划统计">
@@ -40,19 +41,19 @@
 
     <div class="workbench" id="plan">
       <section class="panel settings" aria-labelledby="settings-title">
-        <div class="section-heading"><div><h2 id="settings-title">出行参数</h2><p>手动设定规划情景</p></div></div>
+        <div class="section-heading"><div><h2 id="settings-title">出行参数</h2><p>气温、风速和路况按行程填写</p></div></div>
         <fieldset class="destination">
           <legend>目的地</legend>
-          <div class="segments">
-            <label><input type="radio" name="destination" value="iceland" checked><span>冰岛</span></label>
-            <label><input type="radio" name="destination" value="norway"><span>挪威 · 特罗姆瑟</span></label>
-          </div>
+          <button type="button" class="destination-trigger" id="choose-destination" aria-haspopup="dialog">
+            <span><strong id="destination-label">冰岛 · 雷克雅未克</strong><small id="destination-catalog-size">浏览全球城市</small></span>
+            <span class="destination-trigger-action">更换</span>
+          </button>
         </fieldset>
         <label class="control">活动<select id="activity"><option value="mixed">轻徒步 / 城市观光</option><option value="sightseeing">观光</option><option value="aurora">等待极光</option><option value="hike">持续非技术徒步</option></select></label>
         <div class="slider control">
           <div><label for="temperature">气温</label><output id="temperature-value" for="temperature">−5 °C</output></div>
-          <input type="range" id="temperature" min="-25" max="15" value="-5">
-          <div class="endpoints"><span>−25 °C</span><span>15 °C</span></div>
+          <input type="range" id="temperature" min="-40" max="50" value="-5">
+          <div class="endpoints"><span>−40 °C</span><span>50 °C</span></div>
         </div>
         <div class="slider control">
           <div><label for="wind">风速</label><output id="wind-value" for="wind">30 km/h</output></div>
@@ -102,7 +103,7 @@
         <div class="section-heading"><div><h2 id="departure-title">出发前检查</h2><p id="departure-count"></p></div></div>
         <div id="checks" class="checks"></div>
         <div class="official">
-          <h3>官方出行信息 · <span id="official-destination"></span></h3>
+          <h3 id="official-destination"></h3>
           <div id="official-links" class="official-links"></div>
         </div>
         <p class="subnote safety">类别覆盖仅基于装备记录。请实际验证性能与合身度。登山、冰川和雪崩地形需要另行做安全评估。恶劣天气下按官方警报调整或取消行程。</p>
@@ -115,6 +116,14 @@
       <div class="actions"><button type="button" class="button outline" data-export>导出 TXT</button><button type="button" class="button primary" id="print">打印 / PDF</button></div>
     </footer>
   </main>
+
+  <dialog id="destination-dialog" class="destination-dialog" aria-labelledby="destination-title">
+    <div class="dialog-heading"><h2 id="destination-title">选择目的地</h2><button type="button" class="icon-button" id="close-destination" aria-label="关闭目的地选择">×</button></div>
+    <label class="search destination-search"><span class="magnifier" aria-hidden="true"></span><input type="search" id="destination-search" placeholder="搜索城市或国家，例如 巴塞罗那" aria-label="搜索目的地" autocomplete="off" autofocus></label>
+    <div id="destination-filters" class="destination-filters" role="group" aria-label="按地区筛选"></div>
+    <p id="destination-count" class="destination-count" role="status"></p>
+    <div id="destination-results" class="destination-results"></div>
+  </dialog>
 
   <dialog id="gear-dialog" aria-labelledby="dialog-title">
     <form id="gear-form">
